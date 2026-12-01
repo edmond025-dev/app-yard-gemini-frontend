@@ -1,69 +1,199 @@
-import Image from "next/image";
+'use client'
 
-export default function Home() {
+import React, { useEffect, useState } from 'react'
+import Link from 'next/link'
+import { apiFetch, getAuthToken } from '@/lib/api'
+import { LogoutButton } from '@/components/logout-button'
+
+interface StoreApp {
+  id: number
+  title: string
+  shortDesc: string
+  platform: string
+  mainImage: string
+  viewsCount: number
+  likesCount: number
+  publicAvgRating: number
+  reviewerRating: number | null
+  category?: { id: number; name: string }
+}
+
+const MEDIA_ENDPOINT = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3333/api'}/media`
+
+export default function StorefrontPage() {
+  const [apps, setApps] = useState<StoreApp[]>([])
+  const [loading, setLoading] = useState(true)
+  const [search, setSearch] = useState('')
+  const [platform, setPlatform] = useState('')
+  const [categoryId, setCategoryId] = useState('')
+  const [isLoggedIn, setIsLoggedIn] = useState(false)
+
+  async function loadApps() {
+    try {
+      setLoading(true)
+      const params = new URLSearchParams()
+      if (search.trim()) params.set('search', search.trim())
+      if (platform) params.set('platform', platform)
+      if (categoryId) params.set('categoryId', categoryId)
+
+      const qs = params.toString()
+      const data = await apiFetch<StoreApp[]>(`/apps${qs ? `?${qs}` : ''}`)
+      setApps(data)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    const token = getAuthToken()
+    setIsLoggedIn(Boolean(token))
+  }, [])
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      loadApps()
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [search, platform, categoryId])
+
+  async function handleLike(appId: number) {
+    const res = await apiFetch<{ likesCount: number }>(`/apps/${appId}/interact`, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'like' }),
+    })
+    setApps((prev) =>
+      prev.map((a) => (a.id === appId ? { ...a, likesCount: res.likesCount } : a))
+    )
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <div className="mx-auto max-w-7xl space-y-6 p-6">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">AppYard</h1>
+          <p className="text-sm text-muted-foreground py-2">
+            Your QA-verified apps audited for stability, speed, and user safety.
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          {isLoggedIn ? (
+            <LogoutButton />
+          ) : (
+            <>
+              <Link href="/register" className="rounded-md border px-3 py-2 hover:bg-slate-50">
+                Sign Up
+              </Link>
+              <Link
+                href="/dashboard/developer"
+                className="rounded-md border px-3 py-2 bg-black text-amber-50 hover:bg-slate-800"
+              >
+                Developer Console
+              </Link>
+            </>
+          )}
         </div>
-      </main>
+
+
+        {/* <div className="flex flex-wrap gap-2 text-sm">
+          <Link href="/register" className="rounded-md border px-3 py-2 hover:bg-slate-50">
+            Sign Up
+          </Link>
+          <Link href="/dashboard/developer" className="rounded-md border px-3 py-2 bg-black text-amber-50 hover:bg-slate-800">
+            Developer Console
+          </Link>
+          <Link href="/dashboard/reviewer" className="rounded-md border px-3 py-2 hover:bg-slate-50">
+            Reviewer Queue
+          </Link>
+          <Link href="/dashboard/admin" className="rounded-md border px-3 py-2 hover:bg-slate-50">
+            Admin
+          </Link>
+        </div> */}
+      </header>
+
+      {/* Search & Filter Bar */}
+      <div className="grid grid-cols-1 gap-3 rounded-xl border bg-card p-4 sm:grid-cols-4">
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search published apps (e.g., POS)..."
+          className="sm:col-span-2 rounded-md border px-3 py-2 text-sm"
+        />
+        <select
+          value={platform}
+          onChange={(e) => setPlatform(e.target.value)}
+          className="rounded-md border px-3 py-2 text-sm"
+        >
+          <option value="">All Platforms</option>
+          <option value="web">Web</option>
+          <option value="android">Android</option>
+          <option value="windows">Windows</option>
+        </select>
+        <select
+          value={categoryId}
+          onChange={(e) => setCategoryId(e.target.value)}
+          className="rounded-md border px-3 py-2 text-sm"
+        >
+          <option value="">All Categories</option>
+          <option value="1">POS & Retail</option>
+          <option value="2">Productivity</option>
+        </select>
+      </div>
+
+      {loading ? (
+        <p className="text-sm text-muted-foreground">Loading verified apps...</p>
+      ) : apps.length === 0 ? (
+        <div className="rounded-xl border p-8 text-center text-sm text-muted-foreground">
+          No published apps match your filters yet.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {apps.map((app) => (
+            <article key={app.id} className="flex flex-col justify-between overflow-hidden rounded-xl border bg-card shadow-sm">
+              <div>
+                <img
+                  src={`${MEDIA_ENDPOINT}?key=${encodeURIComponent(app.mainImage)}`}
+                  alt={app.title}
+                  className="h-44 w-full object-cover bg-slate-100"
+                />
+                <div className="p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-lg font-semibold">{app.title}</h2>
+                    <span className="rounded bg-slate-100 px-2 py-0.5 text-xs uppercase font-medium">
+                      {app.platform}
+                    </span>
+                  </div>
+                  <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
+                    {app.shortDesc}
+                  </p>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                    <span>★ User: {app.publicAvgRating}</span>
+                    <span>★ QA: {app.reviewerRating ?? '—'}</span>
+                    <span>👁 {app.viewsCount}</span>
+                    <span>♥ {app.likesCount}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between border-t px-4 py-3">
+                <button
+                  onClick={() => handleLike(app.id)}
+                  className="rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-slate-50"
+                >
+                  ♥ Like ({app.likesCount})
+                </button>
+                <Link
+                  href={`/apps/${app.id}`}
+                  className="rounded-md bg-black px-3.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+                >
+                  View Details
+                </Link>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
     </div>
-  );
+  )
 }

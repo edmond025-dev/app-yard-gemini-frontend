@@ -1,0 +1,406 @@
+'use client'
+
+import React, { useEffect, useState } from 'react'
+import { apiFetch } from '@/lib/api'
+import { LogoutButton } from '@/components/logout-button'
+
+const MEDIA_ENDPOINT = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3333/api'}/media`
+
+interface QueueApp {
+  id: number
+  title: string
+  shortDesc: string
+  platform: string
+  accessTarget: string
+  appSizeMb: number
+  moduleCount: number
+  mainImage: string
+  thumbnails: Array<{ url: string; type: string }>
+  status:
+    | 'submitted'
+    | 'pending_payment'
+    | 'queued_for_review'
+    | 'under_review'
+    | 'changes_requested'
+    | 'resubmitted'
+    | 'approved'
+    | 'rejected'
+    | 'published'
+}
+
+const WORKFLOW_FILTERS = [
+  'all',
+  'submitted',
+  'pending_payment',
+  'queued_for_review',
+  'under_review',
+  'resubmitted',
+  'changes_requested',
+  'approved',
+  'rejected',
+  'published',
+]
+
+export default function ReviewerDashboardPage() {
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [queue, setQueue] = useState<QueueApp[]>([])
+  const [selectedApp, setSelectedApp] = useState<QueueApp | null>(null)
+  const [activePreview, setActivePreview] = useState<string>('')
+  const [message, setMessage] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  // Step 5-8: Assessment & Billing
+  const [reconModules, setReconModules] = useState('3')
+  const [reconSize, setReconSize] = useState('20')
+  const [reconNotes, setReconNotes] = useState('')
+
+  // Step 9-16: 6-Point QA + Outcome
+  const [syntaxScore, setSyntaxScore] = useState('5')
+  const [easeScore, setEaseScore] = useState('4')
+  const [spaceScore, setSpaceScore] = useState('4')
+  const [speedScore, setSpeedScore] = useState('4')
+  const [uxScore, setUxScore] = useState('4')
+  const [purposeScore, setPurposeScore] = useState('5')
+  const [outcome, setOutcome] = useState<'changes_requested' | 'approved' | 'rejected'>('approved')
+  const [summaryComment, setSummaryComment] = useState('')
+
+  async function loadQueue() {
+    try {
+      setError(null)
+      const query = statusFilter === 'all' ? '' : `?status=${statusFilter}`
+      const items = await apiFetch<QueueApp[]>(`/reviewer/queue${query}`)
+      setQueue(items)
+      if (items.length > 0) {
+        const updated = selectedApp ? items.find((i) => i.id === selectedApp.id) || items[0] : items[0]
+        setSelectedApp(updated)
+        setActivePreview(updated.mainImage)
+        setReconModules(String(updated.moduleCount))
+        setReconSize(String(updated.appSizeMb))
+      } else {
+        setSelectedApp(null)
+      }
+    } catch (err) {
+      setError((err as Error).message)
+    }
+  }
+
+  useEffect(() => {
+    loadQueue()
+  }, [statusFilter])
+
+  async function handleAssessPayment(e: React.FormEvent) {
+    e.preventDefault()
+    if (!selectedApp) return
+    setError(null)
+    setMessage(null)
+    try {
+      const res = await apiFetch<{ message: string }>(`/reviewer/apps/${selectedApp.id}/assess`, {
+        method: 'POST',
+        body: JSON.stringify({
+          moduleCount: Number(reconModules),
+          appSizeMb: Number(reconSize),
+          reconNotes,
+        }),
+      })
+      setMessage(res.message)
+      await loadQueue()
+    } catch (err) {
+      setError((err as Error).message)
+    }
+  }
+
+  async function handleStartReview() {
+    if (!selectedApp) return
+    setError(null)
+    setMessage(null)
+    try {
+      await apiFetch(`/reviewer/apps/${selectedApp.id}/start-review`, {
+        method: 'POST',
+      })
+      setMessage('Application moved to "Under review".')
+      await loadQueue()
+    } catch (err) {
+      setError((err as Error).message)
+    }
+  }
+
+  async function handleSubmitDecision(e: React.FormEvent) {
+    e.preventDefault()
+    if (!selectedApp) return
+    setError(null)
+    setMessage(null)
+    try {
+      await apiFetch(`/reviewer/apps/${selectedApp.id}/review`, {
+        method: 'POST',
+        body: JSON.stringify({
+          syntaxScore: Number(syntaxScore),
+          easeScore: Number(easeScore),
+          spaceScore: Number(spaceScore),
+          speedScore: Number(speedScore),
+          uxScore: Number(uxScore),
+          purposeScore: Number(purposeScore),
+          outcome,
+          summaryComment,
+        }),
+      })
+      setMessage(`Assessment completed: marked as "${outcome.replaceAll('_', ' ')}".`)
+      setSummaryComment('')
+      await loadQueue()
+    } catch (err) {
+      setError((err as Error).message)
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-6 p-6">
+     <header className="border-b bg-white py-4 flex items-center justify-between gap-4">
+  <div>
+    <h1 className="text-2xl font-bold tracking-tight">Reviewer Assessment Workbench</h1>
+    <p className="text-sm text-muted-foreground">
+      Assess submitted apps, inspect inline demo screenshots, request changes, or approve for publication.
+    </p>
+  </div>
+
+  <div className="flex items-center gap-3">
+    <LogoutButton />
+
+    <select
+      value={statusFilter}
+      onChange={(e) => setStatusFilter(e.target.value)}
+      className="rounded-md border px-3 py-2 text-sm"
+    >
+      {WORKFLOW_FILTERS.map((st) => (
+        <option key={st} value={st}>
+          Stage: {st.replaceAll('_', ' ')}
+        </option>
+      ))}
+    </select>
+  </div>
+</header>
+
+      {error && <div className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+      {message && <div className="rounded border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-700">{message}</div>}
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        {/* Left Queue */}
+        <div className="rounded-xl border bg-card p-4 shadow-sm lg:col-span-1">
+          <h2 className="mb-3 font-semibold">Applications ({queue.length})</h2>
+          <div className="space-y-2">
+            {queue.map((item) => (
+              <button
+                key={item.id}
+                onClick={() => {
+                  setSelectedApp(item)
+                  setActivePreview(item.mainImage)
+                  setReconModules(String(item.moduleCount))
+                  setReconSize(String(item.appSizeMb))
+                }}
+                className={`w-full rounded-lg border p-3 text-left transition ${
+                  selectedApp?.id === item.id ? 'border-slate-900 bg-slate-50' : 'hover:bg-slate-50/60'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium truncate">{item.title}</span>
+                  <span className="rounded bg-slate-200 px-2 py-0.5 text-[11px] whitespace-nowrap">
+                    {item.status.replaceAll('_', ' ')}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground uppercase">{item.platform}</p>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Right Inspection & Workflow Actions */}
+        <div className="space-y-6 lg:col-span-2">
+          {!selectedApp ? (
+            <div className="rounded-xl border p-8 text-center text-muted-foreground">
+              Select an application from the list to inspect.
+            </div>
+          ) : (
+            <>
+              {/* Inline Demo Viewer (Play Store style, no image download needed) */}
+              <div className="rounded-xl border bg-card p-5 shadow-sm space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h2 className="text-lg font-semibold">{selectedApp.title}</h2>
+                    <p className="text-xs text-muted-foreground">{selectedApp.shortDesc}</p>
+                    <p className="mt-1 text-xs">
+                      Access Target: <span className="font-mono">{selectedApp.accessTarget || 'N/A'}</span>
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-slate-900 px-3 py-1 text-xs font-medium text-white">
+                    {selectedApp.status.replaceAll('_', ' ')}
+                  </span>
+                </div>
+
+                {selectedApp.mainImage && (
+                  <div className="space-y-2">
+                    <img
+                      src={`${MEDIA_ENDPOINT}?key=${encodeURIComponent(activePreview || selectedApp.mainImage)}`}
+                      alt="Demo preview"
+                      className="h-64 w-full rounded-lg border object-contain bg-slate-950"
+                    />
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setActivePreview(selectedApp.mainImage)}
+                        className="rounded border p-1 hover:border-slate-900"
+                      >
+                        <img
+                          src={`${MEDIA_ENDPOINT}?key=${encodeURIComponent(selectedApp.mainImage)}`}
+                          alt="Cover"
+                          className="h-12 w-20 object-cover"
+                        />
+                      </button>
+                      {selectedApp.thumbnails?.map((t, i) => (
+                        <button
+                          key={t.url + i}
+                          type="button"
+                          onClick={() => setActivePreview(t.url)}
+                          className="rounded border p-1 hover:border-slate-900"
+                        >
+                          <img
+                            src={`${MEDIA_ENDPOINT}?key=${encodeURIComponent(t.url)}`}
+                            alt={t.type}
+                            className="h-12 w-20 object-cover"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Step 7-10: Claim Queued/Resubmitted App -> Under Review */}
+                {['queued_for_review', 'resubmitted'].includes(selectedApp.status) && (
+                  <div className="pt-2 border-t">
+                    <button
+                      type="button"
+                      onClick={handleStartReview}
+                      className="rounded-md bg-purple-700 px-4 py-2 text-xs font-medium text-white hover:bg-purple-800"
+                    >
+                      Start Assessment (Move to Under Review)
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Step 3-8: Initial Assessment & Payment Gate */}
+              {['submitted', 'resubmitted'].includes(selectedApp.status) && (
+                <div className="rounded-xl border bg-card p-5 shadow-sm">
+                  <h3 className="text-base font-semibold">Step 1: Scope & Payment Check</h3>
+                  <p className="text-xs text-muted-foreground">
+                    First 2 small apps bypass payment directly into Queued for Review; larger apps move to Pending Payment.
+                  </p>
+                  <form onSubmit={handleAssessPayment} className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div>
+                      <label className="block text-xs font-medium">Verified Modules</label>
+                      <input
+                        type="number"
+                        min="1"
+                        value={reconModules}
+                        onChange={(e) => setReconModules(e.target.value)}
+                        className="mt-1 w-full rounded border px-3 py-1.5 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium">Verified Size (MB)</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={reconSize}
+                        onChange={(e) => setReconSize(e.target.value)}
+                        className="mt-1 w-full rounded border px-3 py-1.5 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium">Scope Notes</label>
+                      <input
+                        value={reconNotes}
+                        onChange={(e) => setReconNotes(e.target.value)}
+                        className="mt-1 w-full rounded border px-3 py-1.5 text-sm"
+                      />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <button
+                        type="submit"
+                        className="rounded-md bg-slate-900 px-4 py-2 text-xs font-medium text-white"
+                      >
+                        Confirm Scope (Route to Pending Payment or Queued for Review)
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
+
+              {/* Step 9-16: 6-Point QA Assessment & Decision */}
+              <div className="rounded-xl border bg-card p-5 shadow-sm">
+                <h3 className="text-base font-semibold">Step 2: 6-Point Assessment & Decision</h3>
+                <form onSubmit={handleSubmitDecision} className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
+                  {[
+                    ['Syntax / Stability', syntaxScore, setSyntaxScore],
+                    ['Ease of Use', easeScore, setEaseScore],
+                    ['Storage / Space', spaceScore, setSpaceScore],
+                    ['Response Speed', speedScore, setSpeedScore],
+                    ['UX Friendliness', uxScore, setUxScore],
+                    ['Intended Purpose', purposeScore, setPurposeScore],
+                  ].map(([label, val, setter]) => (
+                    <div key={label as string}>
+                      <label className="block text-xs font-medium">{label as string}</label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="5"
+                        value={val as string}
+                        onChange={(e) => (setter as (v: string) => void)(e.target.value)}
+                        className="mt-1 w-full rounded border px-3 py-1.5 text-sm"
+                      />
+                    </div>
+                  ))}
+
+                  <div className="col-span-2 sm:col-span-3">
+                    <label className="block text-xs font-medium">Assessment Outcome</label>
+                    <select
+                      value={outcome}
+                      onChange={(e) =>
+                        setOutcome(e.target.value as 'changes_requested' | 'approved' | 'rejected')
+                      }
+                      className="mt-1 w-full rounded border px-3 py-2 text-sm"
+                    >
+                      <option value="approved">Approved (Ready for Publication)</option>
+                      <option value="changes_requested">Changes Requested (Push Back to Developer)</option>
+                      <option value="rejected">Rejected (Decline Application)</option>
+                    </select>
+                  </div>
+
+                  <div className="col-span-2 sm:col-span-3">
+                    <label className="block text-xs font-medium">
+                      Assessment Notes / Required Changes
+                    </label>
+                    <textarea
+                      required
+                      rows={3}
+                      value={summaryComment}
+                      onChange={(e) => setSummaryComment(e.target.value)}
+                      className="mt-1 w-full rounded border px-3 py-2 text-sm"
+                      placeholder="Explain issues to fix, rejection reason, or QA verification notes..."
+                    />
+                  </div>
+
+                  <div className="col-span-2 sm:col-span-3">
+                    <button
+                      type="submit"
+                      className="rounded-md bg-emerald-700 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-800"
+                    >
+                      Submit Assessment Decision
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
