@@ -1,11 +1,10 @@
 'use client'
 
-import React, { Suspense,useEffect, useState } from 'react'
+import React, { Suspense, useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { apiFetch, getAuthToken } from '@/lib/api'
-
-
-const STORAGE_BASE = process.env.NEXT_PUBLIC_STORAGE_URL || 'http://localhost:3333/uploads'
+import { LogoutButton } from '@/components/logout-button'
 
 interface AppDetailResponse {
   app: {
@@ -31,16 +30,24 @@ interface AppDetailResponse {
   commentsCount: number
 }
 
+
+
 function AppDetailsContent() {
+
+  
   const params = useParams<{ id: string }>()
   const router = useRouter()
   const [data, setData] = useState<AppDetailResponse | null>(null)
   const [activeImage, setActiveImage] = useState<string>('')
   const [selectedStars, setSelectedStars] = useState<number>(5)
   const [ratingMsg, setRatingMsg] = useState<string | null>(null)
+  const [isLoggedIn, setIsLoggedIn] = useState(false)
   const MEDIA_ENDPOINT = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3333/api'}/media`
 
-
+  useEffect(() => {
+    const token = getAuthToken()
+    setIsLoggedIn(Boolean(token))
+  }, [])
 
   useEffect(() => {
     async function load() {
@@ -74,37 +81,81 @@ function AppDetailsContent() {
   if (!data) return <div className="p-6 text-sm text-muted-foreground">Loading app details...</div>
 
   const { app, topComments, commentsCount } = data
+  const displayedImage = activeImage || app.mainImage
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-6">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
+        <div>
+          <Link href="/">
+            <h1 className="text-3xl font-bold tracking-tight">AppYard</h1>
+          </Link>
+          <p className="py-2 text-sm text-muted-foreground">
+            Your QA-verified apps audited for stability, speed, and user safety.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          {isLoggedIn ? (
+            <LogoutButton />
+          ) : (
+            <>
+              <Link href="/register" className="rounded-md border px-3 py-2 hover:bg-slate-50">
+                Sign Up
+              </Link>
+              <Link
+                href="/dashboard/developer"
+                className="rounded-md border bg-black px-3 py-2 text-amber-50 hover:bg-slate-800"
+              >
+                Developer Console
+              </Link>
+            </>
+          )}
+        </div>
+      </header>
+
       {/* Row 1: Gallery Left | Metadata Right */}
       <div className="grid grid-cols-1 gap-6 md:grid-cols-12">
-        <div className="md:col-span-7 space-y-3">
+        <div className="space-y-3 md:col-span-7">
           <img
-            src={`${MEDIA_ENDPOINT}?key=${encodeURIComponent(app.mainImage)}`}
+            src={`${MEDIA_ENDPOINT}?key=${encodeURIComponent(displayedImage)}`}
             alt={app.title}
-            className="h-80 w-full rounded-xl border object-cover bg-slate-100"
+            className="h-80 w-full rounded-xl border bg-slate-100 object-cover"
           />
           <div className="flex flex-wrap gap-2">
             <button
+              type="button"
               onClick={() => setActiveImage(app.mainImage)}
-              className="overflow-hidden rounded-lg border-2 border-slate-900"
+              className={`overflow-hidden rounded-lg border-2 ${
+                displayedImage === app.mainImage ? 'border-slate-900' : 'border-transparent'
+              }`}
             >
-              <img src={`${MEDIA_ENDPOINT}?key=${encodeURIComponent(app.mainImage)}`} alt="Main" className="h-16 w-24 object-cover" />
+              <img
+                src={`${MEDIA_ENDPOINT}?key=${encodeURIComponent(app.mainImage)}`}
+                alt="Main"
+                className="h-16 w-24 object-cover"
+              />
             </button>
             {app.thumbnails?.map((thumb, i) => (
               <button
+                type="button"
                 key={thumb.url + i}
                 onClick={() => setActiveImage(thumb.url)}
-                className="overflow-hidden rounded-lg border hover:border-slate-900"
+                className={`overflow-hidden rounded-lg border ${
+                  displayedImage === thumb.url ? 'border-2 border-slate-900' : 'hover:border-slate-900'
+                }`}
               >
-                <img src={`${MEDIA_ENDPOINT}?key=${encodeURIComponent(thumb.url)}`} alt={thumb.type} className="h-16 w-24 object-cover" />
+                <img
+                  src={`${MEDIA_ENDPOINT}?key=${encodeURIComponent(thumb.url)}`}
+                  alt={thumb.type}
+                  className="h-16 w-24 object-cover"
+                />
               </button>
             ))}
           </div>
         </div>
 
-        <div className="md:col-span-5 rounded-xl border bg-card p-5 space-y-3">
+        <div className="space-y-3 rounded-xl border bg-card p-5 md:col-span-5">
           <h2 className="text-base font-semibold">App Specifications</h2>
           <div className="space-y-2 text-sm">
             <div className="flex justify-between border-b pb-2">
@@ -128,7 +179,7 @@ function AppDetailsContent() {
       </div>
 
       {/* Row 2: Stars, Viewers & Comments Count */}
-      <div className="grid grid-cols-2 gap-4 rounded-xl border bg-slate-50 p-4 sm:grid-cols-4 text-sm">
+      <div className="grid grid-cols-2 gap-4 rounded-xl border bg-slate-50 p-4 text-sm sm:grid-cols-4">
         <div>
           <div className="text-xs text-muted-foreground">User Stars</div>
           <div className="text-lg font-bold">★ {app.publicAvgRating}</div>
@@ -149,9 +200,9 @@ function AppDetailsContent() {
 
       {/* Title, Short Desc & Full Desc */}
       <div className="space-y-2 rounded-xl border bg-card p-6">
-        <h1 className="text-2xl font-bold">{app.title}</h1>
+        <h2 className="text-2xl font-bold">{app.title}</h2>
         <p className="text-base font-medium text-muted-foreground">{app.shortDesc}</p>
-        <p className="pt-2 text-sm leading-relaxed whitespace-pre-line">{app.fullDesc}</p>
+        <p className="whitespace-pre-line pt-2 text-sm leading-relaxed">{app.fullDesc}</p>
       </div>
 
       {/* Top 5 Comments + Rate & Comment Actions */}
@@ -169,7 +220,7 @@ function AppDetailsContent() {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 pt-3 border-t">
+        <div className="flex flex-wrap items-center gap-3 border-t pt-3">
           <select
             value={selectedStars}
             onChange={(e) => setSelectedStars(Number(e.target.value))}
@@ -182,12 +233,14 @@ function AppDetailsContent() {
             ))}
           </select>
           <button
+            type="button"
             onClick={handleRate}
             className="rounded-md bg-amber-500 px-4 py-2 text-sm font-medium text-white hover:bg-amber-600"
           >
             Rate App
           </button>
           <button
+            type="button"
             onClick={handleCommentClick}
             className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
           >
@@ -201,6 +254,14 @@ function AppDetailsContent() {
 }
 
 export default function AppDetailsPage() {
+
+  const [isLoggedIn, setIsLoggedIn] = useState(false)
+const [mounted, setMounted] = useState(false)
+
+useEffect(() => {
+  setMounted(true)
+  setIsLoggedIn(Boolean(getAuthToken()))
+}, [])
   return (
     <Suspense fallback={<div className="p-6">Loading app details...</div>}>
       <AppDetailsContent />

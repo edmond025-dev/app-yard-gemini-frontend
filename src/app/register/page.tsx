@@ -1,9 +1,10 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { Suspense, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { apiFetch } from '@/lib/api'
+import { setAuthToken } from '@/lib/auth-token'
 
 interface RegisterResponse {
   token: string
@@ -15,7 +16,7 @@ interface RegisterResponse {
   }
 }
 
-export default function RegisterPage() {
+function RegisterFormContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const redirectTarget = searchParams.get('redirect')
@@ -38,16 +39,17 @@ export default function RegisterPage() {
         body: JSON.stringify({ fullName, email, password, role }),
       })
 
-      localStorage.setItem('appyard_token', res.token)
+      setAuthToken(res.token)
       localStorage.setItem('appyard_user', JSON.stringify(res.user))
 
       if (redirectTarget) {
-        router.push(redirectTarget)
+        router.replace(redirectTarget)
       } else if (res.user.role === 'developer') {
-        router.push('/dashboard/developer')
+        router.replace('/dashboard/developer')
       } else {
-        router.push('/')
+        router.replace('/')
       }
+      router.refresh()
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -141,5 +143,19 @@ export default function RegisterPage() {
         </p>
       </div>
     </div>
+  )
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto flex min-h-[75vh] max-w-md items-center justify-center p-6 text-sm text-muted-foreground">
+          Loading registration form...
+        </div>
+      }
+    >
+      <RegisterFormContent />
+    </Suspense>
   )
 }

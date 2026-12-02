@@ -4,6 +4,8 @@ import React, { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { LogoutButton } from "@/components/logout-button";
 
+const PAGE_SIZE = 10;
+
 interface PricingRule {
   id: number;
   platform: string;
@@ -42,6 +44,56 @@ interface PipelineApp {
   };
 }
 
+function generateTempPassword() {
+  const chars =
+    "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$";
+  return Array.from(
+    { length: 12 },
+    () => chars[Math.floor(Math.random() * chars.length)],
+  ).join("");
+}
+
+function paginateItems<T>(items: T[], page: number, pageSize = PAGE_SIZE) {
+  const totalItems = items.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const startIndex = (safePage - 1) * pageSize;
+  const endIndex = Math.min(startIndex + pageSize, totalItems);
+
+  return {
+    pageItems: items.slice(startIndex, endIndex),
+    currentPage: safePage,
+    totalPages,
+    totalItems,
+    startIndex: totalItems === 0 ? 0 : startIndex + 1,
+    endIndex,
+  };
+}
+
+interface TimestampedRecord {
+  id: number;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+function getRecordTimestamp(item: TimestampedRecord): number {
+  const rawDate = item.updatedAt ?? item.createdAt;
+  if (rawDate) {
+    const parsed = Date.parse(rawDate);
+    if (!Number.isNaN(parsed)) {
+      return parsed;
+    }
+  }
+  return item.id;
+}
+
+function sortLatestFirst<T extends TimestampedRecord>(items: T[]): T[] {
+  return [...items].sort((a, b) => {
+    const diff = getRecordTimestamp(b) - getRecordTimestamp(a);
+    return diff !== 0 ? diff : b.id - a.id;
+  });
+}
+
 export default function AdminDashboardPage() {
   const [apps, setApps] = useState<PipelineApp[]>([]);
   const [statusFilter, setStatusFilter] = useState("all");
@@ -49,6 +101,11 @@ export default function AdminDashboardPage() {
   const [reviewers, setReviewers] = useState<ReviewerItem[]>([]);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Pagination state (10 per page)
+  const [appsPage, setAppsPage] = useState(1);
+  const [rulesPage, setRulesPage] = useState(1);
+  const [reviewersPage, setReviewersPage] = useState(1);
 
   // Reject reason input per app ID
   const [rejectReasons, setRejectReasons] = useState<Record<number, string>>(
@@ -62,10 +119,14 @@ export default function AdminDashboardPage() {
   const [maxModules, setMaxModules] = useState("15");
   const [basePrice, setBasePrice] = useState("25");
 
-  // Reviewer form
+  // Reviewer form (create + edit)
+  const [editingReviewerId, setEditingReviewerId] = useState<number | null>(
+    null,
+  );
   const [revName, setRevName] = useState("");
   const [revEmail, setRevEmail] = useState("");
   const [revPassword, setRevPassword] = useState("ReviewerPass123!");
+  const [showRevPassword, setShowRevPassword] = useState(false);
   const [revTitle, setRevTitle] = useState("");
   const [revBio, setRevBio] = useState("");
   const [revPct, setRevPct] = useState("50");
@@ -93,8 +154,58 @@ export default function AdminDashboardPage() {
   }
 
   useEffect(() => {
+    setAppsPage(1);
     loadAdminData();
   }, [statusFilter]);
+
+  useEffect(() => {
+    const maxAppsPage = Math.max(1, Math.ceil(apps.length / PAGE_SIZE));
+    if (appsPage > maxAppsPage) setAppsPage(maxAppsPage);
+  }, [apps.length, appsPage]);
+
+  useEffect(() => {
+    const maxRulesPage = Math.max(1, Math.ceil(rules.length / PAGE_SIZE));
+    if (rulesPage > maxRulesPage) setRulesPage(maxRulesPage);
+  }, [rules.length, rulesPage]);
+
+  useEffect(() => {
+    const maxReviewersPage = Math.max(
+      1,
+      Math.ceil(reviewers.length / PAGE_SIZE),
+    );
+    if (reviewersPage > maxReviewersPage) setReviewersPage(maxReviewersPage);
+  }, [reviewers.length, reviewersPage]);
+
+const sortedApps = sortLatestFirst(apps);
+const sortedRules = sortLatestFirst(rules);
+const sortedReviewers = sortLatestFirst(reviewers);
+
+const appsPagination = paginateItems(sortedApps, appsPage);
+const rulesPagination = paginateItems(sortedRules, rulesPage);
+const reviewersPagination = paginateItems(sortedReviewers, reviewersPage);
+
+  function startEditReviewer(rev: ReviewerItem) {
+    setFeedback(null);
+    setError(null);
+    setEditingReviewerId(rev.id);
+    setRevName(rev.fullName);
+    setRevEmail(rev.email);
+    setRevPassword("");
+    setRevTitle(rev.reviewerTitle || "");
+    setRevBio(rev.reviewerBio || "");
+    setRevPct(String(rev.reviewerPayoutPct ?? 50));
+  }
+
+  function resetReviewerForm() {
+    setEditingReviewerId(null);
+    setRevName("");
+    setRevEmail("");
+    setRevPassword("ReviewerPass123!");
+    setShowRevPassword(false);
+    setRevTitle("");
+    setRevBio("");
+    setRevPct("50");
+  }
 
   async function handleDecide(
     appId: number,
@@ -180,23 +291,45 @@ export default function AdminDashboardPage() {
     e.preventDefault();
     setFeedback(null);
     setError(null);
+
+    const trimmedPassword = revPassword.trim();
+    if (!editingReviewerId && !trimmedPassword) {
+      setError("Please provide an initial password for the new reviewer.");
+      return;
+    }
+
     try {
-      await apiFetch("/admin/reviewers", {
-        method: "POST",
-        body: JSON.stringify({
-          fullName: revName,
-          email: revEmail,
-          password: revPassword,
-          reviewerTitle: revTitle,
-          reviewerBio: revBio,
-          reviewerPayoutPct: Number(revPct),
-        }),
-      });
-      setFeedback("Reviewer profile & payout percentage saved.");
-      setRevName("");
-      setRevEmail("");
-      setRevTitle("");
-      setRevBio("");
+      if (editingReviewerId) {
+        await apiFetch(`/admin/reviewers/${editingReviewerId}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            fullName: revName,
+            email: revEmail,
+            ...(trimmedPassword ? { password: trimmedPassword } : {}),
+            reviewerTitle: revTitle,
+            reviewerBio: revBio,
+            reviewerPayoutPct: Number(revPct),
+          }),
+        });
+        setFeedback(`Reviewer "${revName}" updated.`);
+      } else {
+        await apiFetch("/admin/reviewers", {
+          method: "POST",
+          body: JSON.stringify({
+            fullName: revName,
+            email: revEmail,
+            password: trimmedPassword,
+            reviewerTitle: revTitle,
+            reviewerBio: revBio,
+            reviewerPayoutPct: Number(revPct),
+          }),
+        });
+        setFeedback(
+          `Reviewer "${revName}" created. Share their login email (${revEmail}) and password so they can sign in.`,
+        );
+      }
+
+      resetReviewerForm();
       await loadAdminData();
     } catch (err) {
       setError((err as Error).message);
@@ -273,9 +406,18 @@ export default function AdminDashboardPage() {
 
       {/* Application Pipeline Table */}
       <section className="rounded-xl border bg-card p-5 shadow-sm">
-        <h2 className="mb-4 text-lg font-semibold">
-          Application Pipeline ({apps.length})
-        </h2>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">
+            Application Pipeline ({appsPagination.totalItems})
+          </h2>
+          {appsPagination.totalItems > 0 && (
+            <span className="text-xs text-muted-foreground">
+              Showing {appsPagination.startIndex}–{appsPagination.endIndex} of{" "}
+              {appsPagination.totalItems}
+            </span>
+          )}
+        </div>
+
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="border-b text-muted-foreground">
@@ -290,7 +432,7 @@ export default function AdminDashboardPage() {
               </tr>
             </thead>
             <tbody className="divide-y">
-              {apps.map((app) => (
+              {appsPagination.pageItems.map((app) => (
                 <tr key={app.id}>
                   <td className="py-3 pr-4 font-medium">
                     #{app.id} · {app.title}
@@ -348,7 +490,7 @@ export default function AdminDashboardPage() {
                   </td>
                 </tr>
               ))}
-              {apps.length === 0 && (
+              {appsPagination.pageItems.length === 0 && (
                 <tr>
                   <td
                     colSpan={7}
@@ -361,14 +503,53 @@ export default function AdminDashboardPage() {
             </tbody>
           </table>
         </div>
+
+        {appsPagination.totalPages > 1 && (
+          <div className="mt-4 flex items-center justify-between border-t pt-3 text-xs">
+            <span className="text-muted-foreground">
+              Page {appsPagination.currentPage} of {appsPagination.totalPages}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={appsPagination.currentPage <= 1}
+                onClick={() => setAppsPage((p) => Math.max(1, p - 1))}
+                className="rounded border px-3 py-1 font-medium hover:bg-slate-50 disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                disabled={appsPagination.currentPage >= appsPagination.totalPages}
+                onClick={() =>
+                  setAppsPage((p) =>
+                    Math.min(appsPagination.totalPages, p + 1),
+                  )
+                }
+                className="rounded border px-3 py-1 font-medium hover:bg-slate-50 disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
       </section>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Pricing Rules */}
         <section className="rounded-xl border bg-card p-5 shadow-sm">
-          <h2 className="mb-3 text-lg font-semibold">
-            Pricing & Platform Rules
-          </h2>
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold">
+              Pricing & Platform Rules ({rulesPagination.totalItems})
+            </h2>
+            {rulesPagination.totalItems > 0 && (
+              <span className="text-xs text-muted-foreground">
+                {rulesPagination.startIndex}–{rulesPagination.endIndex} of{" "}
+                {rulesPagination.totalItems}
+              </span>
+            )}
+          </div>
+
           <form onSubmit={savePricingRule} className="grid grid-cols-2 gap-3">
             <select
               value={rulePlatform}
@@ -420,7 +601,7 @@ export default function AdminDashboardPage() {
           </form>
 
           <div className="mt-4 space-y-1.5 text-xs">
-            {rules.map((r) => (
+            {rulesPagination.pageItems.map((r) => (
               <div
                 key={r.id}
                 className="flex items-center justify-between gap-2 rounded bg-slate-50 px-3 py-2"
@@ -443,13 +624,61 @@ export default function AdminDashboardPage() {
               </div>
             ))}
           </div>
+
+          {rulesPagination.totalPages > 1 && (
+            <div className="mt-3 flex items-center justify-between border-t pt-3 text-xs">
+              <span className="text-muted-foreground">
+                Page {rulesPagination.currentPage} of {rulesPagination.totalPages}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={rulesPagination.currentPage <= 1}
+                  onClick={() => setRulesPage((p) => Math.max(1, p - 1))}
+                  className="rounded border px-2.5 py-1 font-medium hover:bg-slate-50 disabled:opacity-40"
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    rulesPagination.currentPage >= rulesPagination.totalPages
+                  }
+                  onClick={() =>
+                    setRulesPage((p) =>
+                      Math.min(rulesPagination.totalPages, p + 1),
+                    )
+                  }
+                  className="rounded border px-2.5 py-1 font-medium hover:bg-slate-50 disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Reviewers & Payout % */}
         <section className="rounded-xl border bg-card p-5 shadow-sm">
-          <h2 className="mb-3 text-lg font-semibold">
-            Reviewers & Payout Percentages
-          </h2>
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2 className="text-lg font-semibold">
+                Reviewers & Payout Percentages ({reviewersPagination.totalItems})
+              </h2>
+              {editingReviewerId && (
+                <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
+                  Editing #{editingReviewerId}
+                </span>
+              )}
+            </div>
+            {reviewersPagination.totalItems > 0 && (
+              <span className="text-xs text-muted-foreground">
+                {reviewersPagination.startIndex}–{reviewersPagination.endIndex}{" "}
+                of {reviewersPagination.totalItems}
+              </span>
+            )}
+          </div>
+
           <form onSubmit={saveReviewer} className="grid grid-cols-2 gap-3">
             <input
               required
@@ -466,6 +695,40 @@ export default function AdminDashboardPage() {
               placeholder="Email"
               className="rounded border px-3 py-2 text-sm"
             />
+
+            {/* Password field with Show/Hide and Generate */}
+            <div className="col-span-2 flex items-center gap-2">
+              <input
+                required={!editingReviewerId}
+                type={showRevPassword ? "text" : "password"}
+                value={revPassword}
+                onChange={(e) => setRevPassword(e.target.value)}
+                placeholder={
+                  editingReviewerId
+                    ? "New password (leave blank to keep current)"
+                    : "Initial login password"
+                }
+                className="flex-1 rounded border px-3 py-2 text-sm"
+              />
+              <button
+                type="button"
+                onClick={() => setShowRevPassword((prev) => !prev)}
+                className="rounded border px-2.5 py-2 text-xs font-medium hover:bg-slate-50"
+              >
+                {showRevPassword ? "Hide" : "Show"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRevPassword(generateTempPassword());
+                  setShowRevPassword(true);
+                }}
+                className="rounded border px-2.5 py-2 text-xs font-medium hover:bg-slate-50"
+              >
+                Generate
+              </button>
+            </div>
+
             <input
               required
               value={revTitle}
@@ -489,24 +752,57 @@ export default function AdminDashboardPage() {
               placeholder="Short description / bio"
               className="col-span-2 rounded border px-3 py-2 text-sm"
             />
-            <button
-              type="submit"
-              className="col-span-2 rounded bg-black py-2 text-sm text-white"
-            >
-              Add / Update Reviewer
-            </button>
+
+            <div className="col-span-2 flex gap-2">
+              <button
+                type="submit"
+                className="flex-1 rounded bg-black py-2 text-sm text-white hover:bg-slate-800"
+              >
+                {editingReviewerId ? "Update Reviewer" : "Add Reviewer"}
+              </button>
+              {editingReviewerId && (
+                <button
+                  type="button"
+                  onClick={resetReviewerForm}
+                  className="rounded border px-4 py-2 text-sm hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
           </form>
 
           <div className="mt-4 space-y-2 text-xs">
-            {reviewers.map((rev) => (
-              <div key={rev.id} className="rounded border p-2.5">
-                <div className="flex justify-between font-medium">
-                  <span>
-                    {rev.fullName} — {rev.reviewerTitle || "Reviewer"}
-                  </span>
-                  <span>
-                    {rev.reviewerPayoutPct}% payout · ★ {rev.reviewerRating}
-                  </span>
+            {reviewersPagination.pageItems.map((rev) => (
+              <div
+                key={rev.id}
+                className={`rounded border p-2.5 ${
+                  editingReviewerId === rev.id
+                    ? "border-black bg-slate-50"
+                    : ""
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2 font-medium">
+                  <div>
+                    <span>
+                      {rev.fullName} — {rev.reviewerTitle || "Reviewer"}
+                    </span>
+                    <div className="text-[11px] font-normal text-muted-foreground">
+                      {rev.email}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span>
+                      {rev.reviewerPayoutPct}% payout · ★ {rev.reviewerRating}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => startEditReviewer(rev)}
+                      className="rounded border bg-white px-2 py-1 text-xs font-medium hover:bg-slate-100"
+                    >
+                      Edit
+                    </button>
+                  </div>
                 </div>
                 <p className="mt-1 text-muted-foreground">
                   {rev.reviewerBio || "No bio provided"}
@@ -514,6 +810,40 @@ export default function AdminDashboardPage() {
               </div>
             ))}
           </div>
+
+          {reviewersPagination.totalPages > 1 && (
+            <div className="mt-3 flex items-center justify-between border-t pt-3 text-xs">
+              <span className="text-muted-foreground">
+                Page {reviewersPagination.currentPage} of{" "}
+                {reviewersPagination.totalPages}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={reviewersPagination.currentPage <= 1}
+                  onClick={() => setReviewersPage((p) => Math.max(1, p - 1))}
+                  className="rounded border px-2.5 py-1 font-medium hover:bg-slate-50 disabled:opacity-40"
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    reviewersPagination.currentPage >=
+                    reviewersPagination.totalPages
+                  }
+                  onClick={() =>
+                    setReviewersPage((p) =>
+                      Math.min(reviewersPagination.totalPages, p + 1),
+                    )
+                  }
+                  className="rounded border px-2.5 py-1 font-medium hover:bg-slate-50 disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Malware / Privacy Strike Enforcement */}
