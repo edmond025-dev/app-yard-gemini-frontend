@@ -61,7 +61,7 @@ function RegisterFormContent() {
     <div className="mx-auto flex min-h-[75vh] max-w-md items-center p-6">
       <div className="w-full space-y-6 rounded-xl border bg-card p-6 shadow-sm">
         <div className="space-y-1">
-          <h1 className="text-2xl font-bold tracking-tight">Create an AppYard account</h1>
+           <h1 className="mb-4 text-xl font-semibold">Create an AppYard account</h1>
           <p className="text-sm text-muted-foreground">
             Join as a reviewer/explorer to comment on apps, or as a developer to submit builds.
           </p>
@@ -126,7 +126,7 @@ function RegisterFormContent() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-md bg-slate-900 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+            className="w-full rounded-md bg-black py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
           >
             {loading ? 'Creating account...' : 'Create Account'}
           </button>

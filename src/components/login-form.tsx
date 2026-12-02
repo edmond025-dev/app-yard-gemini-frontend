@@ -86,8 +86,8 @@ function LoginFormContent() {
   return (
     <Card className="w-full max-w-sm">
       <CardHeader>
-        <CardTitle className="text-2xl font-medium tracking-tight">
-          Login to your account
+        <CardTitle className="text-2xl font-medium tracking-tight">          
+          <h1 className="mb-4 text-xl font-semibold">Login to your account</h1>
         </CardTitle>
         <CardDescription>
           Enter your email below to login to your account
