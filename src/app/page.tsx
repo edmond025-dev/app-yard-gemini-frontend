@@ -180,7 +180,7 @@ export default function StorefrontPage() {
         <header className="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
           <div>
             <Link href="/">
-              <h1 className="text-3xl font-bold tracking-tight text-amber-400">AppYard</h1>
+              <h1 className="text-3xl font-bold tracking-tight text-[#1B1212]">AppYard</h1>
             </Link>
             <p className="py-2 text-sm text-muted-foreground">
               Your QA-verified apps audited for stability, speed, and user safety.
