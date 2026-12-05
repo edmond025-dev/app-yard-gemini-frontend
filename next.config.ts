@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   devIndicators: false,
+  basePath: '/app-yard',
   turbopack: {
     rules: {
       "*.css": {
