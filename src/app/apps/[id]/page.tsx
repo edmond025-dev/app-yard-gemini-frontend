@@ -30,11 +30,15 @@ interface AppDetailResponse {
   commentsCount: number
 }
 
-
+function toTitleCase(value: string): string {
+  return value
+    .trim()
+    .split(/\s+/)
+    .map((word) => (word ? word[0].toUpperCase() + word.slice(1).toLowerCase() : word))
+    .join(' ')
+}
 
 function AppDetailsContent() {
-
-  
   const params = useParams<{ id: string }>()
   const router = useRouter()
   const [data, setData] = useState<AppDetailResponse | null>(null)
@@ -42,11 +46,12 @@ function AppDetailsContent() {
   const [selectedStars, setSelectedStars] = useState<number>(5)
   const [ratingMsg, setRatingMsg] = useState<string | null>(null)
   const [isLoggedIn, setIsLoggedIn] = useState(false)
+  const [mounted, setMounted] = useState(false)
   const MEDIA_ENDPOINT = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3333/api'}/media`
 
   useEffect(() => {
-    const token = getAuthToken()
-    setIsLoggedIn(Boolean(token))
+    setMounted(true)
+    setIsLoggedIn(Boolean(getAuthToken()))
   }, [])
 
   useEffect(() => {
@@ -82,13 +87,14 @@ function AppDetailsContent() {
 
   const { app, topComments, commentsCount } = data
   const displayedImage = activeImage || app.mainImage
+  const formattedTitle = toTitleCase(app.title)
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-6">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
         <div>
           <Link href="/">
-            <h1 className="text-3xl font-bold tracking-tight text-[#1B1212]">AppYard</h1>
+            <h1 className="text-3xl font-bold tracking-tight text-[#030104]">AppYard</h1>
           </Link>
           <p className="py-2 text-sm text-muted-foreground">
             Your QA-verified apps audited for stability, speed, and user safety.
@@ -96,7 +102,13 @@ function AppDetailsContent() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          {isLoggedIn ? (
+          <Link href="/" className="rounded-md border px-3 py-2 font-medium hover:bg-slate-50">
+            Continue Browsing
+          </Link>
+
+          {!mounted ? (
+            <div className="h-9 w-36" />
+          ) : isLoggedIn ? (
             <LogoutButton />
           ) : (
             <>
@@ -119,7 +131,7 @@ function AppDetailsContent() {
         <div className="space-y-3 md:col-span-7">
           <img
             src={`${MEDIA_ENDPOINT}?key=${encodeURIComponent(displayedImage)}`}
-            alt={app.title}
+            alt={formattedTitle}
             className="h-80 w-full rounded-xl border bg-slate-100 object-cover"
           />
           <div className="flex flex-wrap gap-2">
@@ -142,7 +154,9 @@ function AppDetailsContent() {
                 key={thumb.url + i}
                 onClick={() => setActiveImage(thumb.url)}
                 className={`overflow-hidden rounded-lg border ${
-                  displayedImage === thumb.url ? 'border-2 border-slate-900' : 'hover:border-slate-900'
+                  displayedImage === thumb.url
+                    ? 'border-2 border-slate-900'
+                    : 'hover:border-slate-900'
                 }`}
               >
                 <img
@@ -200,7 +214,15 @@ function AppDetailsContent() {
 
       {/* Title, Short Desc & Full Desc */}
       <div className="space-y-2 rounded-xl border bg-card p-6">
-        <h2 className="text-2xl font-bold">{app.title}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-2xl font-bold">{formattedTitle}</h2>
+          <Link
+            href="/"
+            className="rounded-md bg-black px-3.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+          >
+            Continue Browsing
+          </Link>
+        </div>
         <p className="text-base font-medium text-muted-foreground">{app.shortDesc}</p>
         <p className="whitespace-pre-line pt-2 text-sm leading-relaxed">{app.fullDesc}</p>
       </div>
@@ -242,7 +264,7 @@ function AppDetailsContent() {
           <button
             type="button"
             onClick={handleCommentClick}
-            className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+            className="rounded-md bg-black px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
           >
             Comment / View All Comments
           </button>
@@ -254,14 +276,6 @@ function AppDetailsContent() {
 }
 
 export default function AppDetailsPage() {
-
-  const [isLoggedIn, setIsLoggedIn] = useState(false)
-const [mounted, setMounted] = useState(false)
-
-useEffect(() => {
-  setMounted(true)
-  setIsLoggedIn(Boolean(getAuthToken()))
-}, [])
   return (
     <Suspense fallback={<div className="p-6">Loading app details...</div>}>
       <AppDetailsContent />

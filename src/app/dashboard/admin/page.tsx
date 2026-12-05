@@ -45,8 +45,7 @@ interface PipelineApp {
 }
 
 function generateTempPassword() {
-  const chars =
-    "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$";
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$";
   return Array.from(
     { length: 12 },
     () => chars[Math.floor(Math.random() * chars.length)],
@@ -176,13 +175,13 @@ export default function AdminDashboardPage() {
     if (reviewersPage > maxReviewersPage) setReviewersPage(maxReviewersPage);
   }, [reviewers.length, reviewersPage]);
 
-const sortedApps = sortLatestFirst(apps);
-const sortedRules = sortLatestFirst(rules);
-const sortedReviewers = sortLatestFirst(reviewers);
+  const sortedApps = sortLatestFirst(apps);
+  const sortedRules = sortLatestFirst(rules);
+  const sortedReviewers = sortLatestFirst(reviewers);
 
-const appsPagination = paginateItems(sortedApps, appsPage);
-const rulesPagination = paginateItems(sortedRules, rulesPage);
-const reviewersPagination = paginateItems(sortedReviewers, reviewersPage);
+  const appsPagination = paginateItems(sortedApps, appsPage);
+  const rulesPagination = paginateItems(sortedRules, rulesPage);
+  const reviewersPagination = paginateItems(sortedReviewers, reviewersPage);
 
   function startEditReviewer(rev: ReviewerItem) {
     setFeedback(null);
@@ -520,11 +519,11 @@ const reviewersPagination = paginateItems(sortedReviewers, reviewersPage);
               </button>
               <button
                 type="button"
-                disabled={appsPagination.currentPage >= appsPagination.totalPages}
+                disabled={
+                  appsPagination.currentPage >= appsPagination.totalPages
+                }
                 onClick={() =>
-                  setAppsPage((p) =>
-                    Math.min(appsPagination.totalPages, p + 1),
-                  )
+                  setAppsPage((p) => Math.min(appsPagination.totalPages, p + 1))
                 }
                 className="rounded border px-3 py-1 font-medium hover:bg-slate-50 disabled:opacity-40"
               >
@@ -628,7 +627,8 @@ const reviewersPagination = paginateItems(sortedReviewers, reviewersPage);
           {rulesPagination.totalPages > 1 && (
             <div className="mt-3 flex items-center justify-between border-t pt-3 text-xs">
               <span className="text-muted-foreground">
-                Page {rulesPagination.currentPage} of {rulesPagination.totalPages}
+                Page {rulesPagination.currentPage} of{" "}
+                {rulesPagination.totalPages}
               </span>
               <div className="flex items-center gap-2">
                 <button
@@ -663,7 +663,8 @@ const reviewersPagination = paginateItems(sortedReviewers, reviewersPage);
           <div className="mb-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <h2 className="text-lg font-semibold">
-                Reviewers & Payout Percentages ({reviewersPagination.totalItems})
+                Reviewers & Payout Percentages ({reviewersPagination.totalItems}
+                )
               </h2>
               {editingReviewerId && (
                 <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
@@ -777,9 +778,7 @@ const reviewersPagination = paginateItems(sortedReviewers, reviewersPage);
               <div
                 key={rev.id}
                 className={`rounded border p-2.5 ${
-                  editingReviewerId === rev.id
-                    ? "border-black bg-slate-50"
-                    : ""
+                  editingReviewerId === rev.id ? "border-black bg-slate-50" : ""
                 }`}
               >
                 <div className="flex items-start justify-between gap-2 font-medium">
